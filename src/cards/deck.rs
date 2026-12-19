@@ -186,7 +186,12 @@ impl<T: CardFaces> Deck<T> {
     /// assert_eq!(deck.cards().len(), 5);
     /// ```
     pub fn shuffle(&mut self) {
-        self.cards.shuffle(&mut rand::rng());
+        self.shuffle_with_rng(&mut rand::rng());
+    }
+
+    /// Shuffle the cards using the supplied RNG. Card and deck identifiers are unchanged.
+    pub fn shuffle_with_rng<R: rand::Rng + ?Sized>(&mut self, rng: &mut R) {
+        self.cards.shuffle(rng);
     }
 
     /// Determine whether the supplied `Card` belongs to this `Deck`.

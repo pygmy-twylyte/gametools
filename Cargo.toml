@@ -1,6 +1,6 @@
 [package]
 name = "gametools"
-version = "0.11.0"
+version = "0.12.0"
 authors = ["pygmy-twylyte <davidjvbrown.md@gmail.com>"]
 edition = "2024"
 description = "Toolkit for game-building in Rust: cards, dice, dominos, grids, FOV, pathfinding, spinners, pools, resources, and ordering helpers."

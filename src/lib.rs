@@ -17,6 +17,42 @@
 //! - `spinners`: decision wheels with weighted, coverable wedges that can hold arbitrary values.
 //! - `dominos`: domino set creation, train management, and longest-train solving.
 //! - Module-specific error enums plus `GameError` / `GameResult` for aggregate error handling across the crate.
+//!
+//! ## Repeatable randomness
+//!
+//! Randomized operations offer RNG-taking variants such as [`Die::roll_with_rng`],
+//! [`Deck::shuffle_with_rng`], [`BonePile::new_with_rng`], [`Spinner::spin_with_rng`],
+//! and [`a_star_with_rng`]. Existing methods use [`rand::rng()`].
+//!
+//! ```
+//! use gametools::{Die, RefillingPool};
+//! use rand::{SeedableRng, rngs::StdRng};
+//!
+//! let mut rng = StdRng::seed_from_u64(38);
+//! let mut replay_rng = StdRng::seed_from_u64(38);
+//! let die = Die::exploding(6, 6)?;
+//! assert_eq!(
+//!     die.roll_n_with_rng(10, &mut rng),
+//!     die.roll_n_with_rng(10, &mut replay_rng),
+//! );
+//!
+//! let mut pool = RefillingPool::new_with_rng(0..5, &mut rng)?;
+//! let mut replay = RefillingPool::new_with_rng(0..5, &mut replay_rng)?;
+//! // Keep passing the RNG to cover automatic refills as well as the initial shuffle.
+//! let draws: Vec<_> = std::iter::from_fn(|| Some(pool.draw_with_rng(&mut rng)))
+//!     .take(20)
+//!     .collect();
+//! let repeated: Vec<_> = (0..20).map(|_| replay.draw_with_rng(&mut replay_rng)).collect();
+//! assert_eq!(draws, repeated);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! Repeatability requires the same initial state, RNG algorithm, seed, and sequence of
+//! calls, including callbacks and pool mutations. Pool iteration via [`Iterator::next`]
+//! uses the default RNG for refills; use `draw_with_rng` with iterator adapters as above
+//! for seeded iteration. Card/deck UUIDs are generated independently; seeded shuffles
+//! repeat card order, while preserving existing identifiers. Exact sequences are not
+//! guaranteed across crate or dependency upgrades; pin versions for stored replays.
 
 pub mod cards;
 pub use cards::{
@@ -63,7 +99,9 @@ pub use ordering::{
 pub mod pathfinding;
 pub use pathfinding::{
     Cost, HeuristicWeight, MoveSet, Path, SearchMap, a_star, a_star_weighted,
-    a_star_weighted_with_topology, a_star_with_topology, dijkstra_map, dijkstra_map_with_topology,
+    a_star_weighted_with_rng, a_star_weighted_with_topology, a_star_weighted_with_topology_and_rng,
+    a_star_with_rng, a_star_with_topology, a_star_with_topology_and_rng, dijkstra_map,
+    dijkstra_map_with_rng, dijkstra_map_with_topology, dijkstra_map_with_topology_and_rng,
     path_from_search_map,
 };
 

@@ -20,7 +20,7 @@ pub type DieResult<T> = Result<T, DiceError>;
 
 use std::collections::BTreeMap;
 
-use rand::random_range;
+use rand::Rng;
 
 use crate::gameerror::DiceError;
 
@@ -128,13 +128,19 @@ impl Die {
     /// Roll this `Die` and return the result.
     #[must_use]
     pub fn roll(&self) -> u64 {
-        let mut result = random_range(1..=self.sides);
+        self.roll_with_rng(&mut rand::rng())
+    }
+
+    /// Roll this die using the supplied RNG, including all explosion rolls.
+    #[must_use]
+    pub fn roll_with_rng<R: Rng + ?Sized>(&self, rng: &mut R) -> u64 {
+        let mut result = rng.random_range(1..=self.sides);
         if let Some(trigger) = self.explode_on
             && trigger == result
         {
             let mut explode = true;
             while explode {
-                let bonus_roll = random_range(1..=self.sides);
+                let bonus_roll = rng.random_range(1..=self.sides);
                 result += bonus_roll;
                 explode = bonus_roll == trigger;
             }
@@ -145,7 +151,13 @@ impl Die {
     /// Roll this `Die` n times and return the collected results as `Rolls`.
     #[must_use]
     pub fn roll_n(&self, n: usize) -> Rolls {
-        Rolls((0..n).map(|_| self.roll()).collect())
+        self.roll_n_with_rng(n, &mut rand::rng())
+    }
+
+    /// Roll this die `n` times using the supplied RNG.
+    #[must_use]
+    pub fn roll_n_with_rng<R: Rng + ?Sized>(&self, n: usize, rng: &mut R) -> Rolls {
+        Rolls((0..n).map(|_| self.roll_with_rng(rng)).collect())
     }
 }
 

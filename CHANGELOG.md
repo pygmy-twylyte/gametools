@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ---
+## [0.12.0] - 2026-12-18
+
+### Added
+- Optional caller-supplied RNGs for dice rolls, card shuffles, domino set creation, spinner spins, refilling pool draws and mutations, and pathfinding neighbor ordering (#38).
+- Seeded replay examples and regression tests; existing methods retain their default RNG behavior.
+
+---
 ## [0.11.0] - 2026-08-19
 
 ### Added

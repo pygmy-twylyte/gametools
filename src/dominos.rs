@@ -151,6 +151,12 @@ impl BonePile {
     /// This is capped at `MAX_PIPS` = 18 per side, the highest typically found in any domino set.
     #[must_use]
     pub fn new(most_pips: u8) -> Self {
+        Self::new_with_rng(most_pips, &mut rand::rng())
+    }
+
+    /// Create a randomized set using the supplied RNG. Pips are capped at [`MAX_PIPS`].
+    #[must_use]
+    pub fn new_with_rng<R: rand::Rng + ?Sized>(most_pips: u8, rng: &mut R) -> Self {
         let mut tiles = Vec::<Domino>::new();
         let max = std::cmp::min(most_pips, MAX_PIPS);
         let mut did = 0;
@@ -160,8 +166,7 @@ impl BonePile {
                 did += 1;
             }
         }
-        let mut rng = rand::rng();
-        tiles.shuffle(&mut rng);
+        tiles.shuffle(rng);
         Self { tiles }
     }
 }

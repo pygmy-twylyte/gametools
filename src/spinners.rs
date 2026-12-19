@@ -227,12 +227,17 @@ impl<T: Clone> Spinner<T> {
     /// ```
     #[must_use]
     pub fn spin(&self) -> Option<T> {
+        self.spin_with_rng(&mut rand::rng())
+    }
+
+    /// Spin using the supplied RNG, with the same weighting and covered-wedge behavior as [`Self::spin`].
+    #[must_use]
+    pub fn spin_with_rng<R: Rng + ?Sized>(&self, rng: &mut R) -> Option<T> {
         if self.wedges.is_empty() {
             return None;
         }
-        let mut rng = rand::rng();
         let distribution = WeightedIndex::new(&self.weights).ok()?;
-        let chosen_wedge = self.wedges[distribution.sample(&mut rng)].clone();
+        let chosen_wedge = self.wedges[distribution.sample(rng)].clone();
         if !chosen_wedge.active {
             return None;
         }

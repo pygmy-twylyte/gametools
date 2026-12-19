@@ -74,8 +74,12 @@ impl<T: CardFaces> Pile<T> {
 
     /// Shuffle the cards in the pile
     pub fn shuffle(&mut self) {
-        let mut rng = rand::rng();
-        self.cards.shuffle(&mut rng);
+        self.shuffle_with_rng(&mut rand::rng());
+    }
+
+    /// Shuffle the cards using the supplied RNG. Card and deck identifiers are unchanged.
+    pub fn shuffle_with_rng<R: rand::Rng + ?Sized>(&mut self, rng: &mut R) {
+        self.cards.shuffle(rng);
     }
 
     /// Obtain a slice of the cards in the pile.

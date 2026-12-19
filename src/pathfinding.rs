@@ -109,7 +109,24 @@ pub fn dijkstra_map<T, F>(
 where
     F: Fn(Point, Point) -> Option<Cost>,
 {
-    dijkstra_map_with_topology(map, goals, move_set, GridTopology::Bounded, edge_cost)
+    dijkstra_map_with_rng(map, goals, move_set, edge_cost, &mut rand::rng())
+}
+
+/// Like [`dijkstra_map`], using the supplied RNG for neighbor ordering.
+///
+/// Repeating the inputs and RNG state repeats the chosen equal-cost routes.
+/// The same errors and panics as [`dijkstra_map`] apply.
+pub fn dijkstra_map_with_rng<T, F, R: rand::Rng + ?Sized>(
+    map: &Grid<T>,
+    goals: &[Point],
+    move_set: MoveSet,
+    edge_cost: F,
+    rng: &mut R,
+) -> SearchMap
+where
+    F: Fn(Point, Point) -> Option<Cost>,
+{
+    dijkstra_map_with_topology_and_rng(map, goals, move_set, GridTopology::Bounded, edge_cost, rng)
 }
 
 /// Builds a Dijkstra search map using `topology` to resolve movement beyond
@@ -129,6 +146,24 @@ pub fn dijkstra_map_with_topology<T, F>(
     move_set: MoveSet,
     topology: GridTopology,
     edge_cost: F,
+) -> SearchMap
+where
+    F: Fn(Point, Point) -> Option<Cost>,
+{
+    dijkstra_map_with_topology_and_rng(map, goals, move_set, topology, edge_cost, &mut rand::rng())
+}
+
+/// Like [`dijkstra_map_with_topology`], using the supplied RNG for neighbor ordering.
+///
+/// Repeating the inputs and RNG state repeats the chosen equal-cost routes.
+/// The same errors and panics as [`dijkstra_map_with_topology`] apply.
+pub fn dijkstra_map_with_topology_and_rng<T, F, R: rand::Rng + ?Sized>(
+    map: &Grid<T>,
+    goals: &[Point],
+    move_set: MoveSet,
+    topology: GridTopology,
+    edge_cost: F,
+    rng: &mut R,
 ) -> SearchMap
 where
     F: Fn(Point, Point) -> Option<Cost>,
@@ -156,7 +191,7 @@ where
             continue;
         }
 
-        for neighbor in collect_neighbors(map, &move_set, topology, current_point) {
+        for neighbor in collect_neighbors(map, &move_set, topology, current_point, rng) {
             let Some(edge_cost) = edge_cost(neighbor, current_point) else {
                 continue;
             };
@@ -175,13 +210,14 @@ where
     }
 }
 
-fn collect_neighbors<T>(
+fn collect_neighbors<T, R: rand::Rng + ?Sized>(
     map: &Grid<T>,
     move_set: &MoveSet,
     topology: GridTopology,
     point: Point,
+    rng: &mut R,
 ) -> SmallVec<[Point; 8]> {
-    let order_toggle = rand::random_bool(0.6);
+    let order_toggle = rand::Rng::random_bool(rng, 0.6);
     match (move_set, order_toggle) {
         (MoveSet::Cardinal, true) => map
             .neighbors(point, &PointDelta::CARDINALS, topology)
@@ -278,7 +314,35 @@ where
     G: Fn(Point, Point) -> Option<Cost>,
     H: Fn(Point, Point) -> Cost,
 {
-    a_star_with_topology(
+    a_star_with_rng(
+        map,
+        start,
+        goal,
+        move_set,
+        edge_cost,
+        heuristic,
+        &mut rand::rng(),
+    )
+}
+
+/// Like [`a_star`], using the supplied RNG for neighbor ordering.
+///
+/// Repeating the inputs and RNG state repeats the chosen equal-cost routes.
+/// The same errors and panics as [`a_star`] apply.
+pub fn a_star_with_rng<T, G, H, R: rand::Rng + ?Sized>(
+    map: &Grid<T>,
+    start: Point,
+    goal: Point,
+    move_set: MoveSet,
+    edge_cost: G,
+    heuristic: H,
+    rng: &mut R,
+) -> Option<Path>
+where
+    G: Fn(Point, Point) -> Option<Cost>,
+    H: Fn(Point, Point) -> Cost,
+{
+    a_star_with_topology_and_rng(
         map,
         start,
         goal,
@@ -286,6 +350,7 @@ where
         GridTopology::Bounded,
         edge_cost,
         heuristic,
+        rng,
     )
 }
 
@@ -313,7 +378,38 @@ where
     G: Fn(Point, Point) -> Option<Cost>,
     H: Fn(Point, Point) -> Cost,
 {
-    a_star_weighted_with_topology(
+    a_star_with_topology_and_rng(
+        map,
+        start,
+        goal,
+        move_set,
+        topology,
+        edge_cost,
+        heuristic,
+        &mut rand::rng(),
+    )
+}
+
+/// Like [`a_star_with_topology`], using the supplied RNG for neighbor ordering.
+///
+/// Repeating the inputs and RNG state repeats the chosen equal-cost routes.
+/// The same errors and panics as [`a_star_with_topology`] apply.
+#[allow(clippy::too_many_arguments)]
+pub fn a_star_with_topology_and_rng<T, G, H, R: rand::Rng + ?Sized>(
+    map: &Grid<T>,
+    start: Point,
+    goal: Point,
+    move_set: MoveSet,
+    topology: GridTopology,
+    edge_cost: G,
+    heuristic: H,
+    rng: &mut R,
+) -> Option<Path>
+where
+    G: Fn(Point, Point) -> Option<Cost>,
+    H: Fn(Point, Point) -> Cost,
+{
+    a_star_weighted_with_topology_and_rng(
         map,
         start,
         goal,
@@ -322,6 +418,7 @@ where
         edge_cost,
         heuristic,
         HeuristicWeight::Static(1.0),
+        rng,
     )
     .ok()?
 }
@@ -363,7 +460,38 @@ where
     G: Fn(Point, Point) -> Option<Cost>,
     H: Fn(Point, Point) -> Cost,
 {
-    a_star_weighted_with_topology(
+    a_star_weighted_with_rng(
+        map,
+        start,
+        goal,
+        move_set,
+        edge_cost,
+        heuristic,
+        weight,
+        &mut rand::rng(),
+    )
+}
+
+/// Like [`a_star_weighted`], using the supplied RNG for neighbor ordering.
+///
+/// Repeating the inputs and RNG state repeats the chosen equal-cost routes.
+/// The same errors and panics as [`a_star_weighted`] apply.
+#[allow(clippy::too_many_arguments)]
+pub fn a_star_weighted_with_rng<T, G, H, R: rand::Rng + ?Sized>(
+    map: &Grid<T>,
+    start: Point,
+    goal: Point,
+    move_set: MoveSet,
+    edge_cost: G,
+    heuristic: H,
+    weight: HeuristicWeight,
+    rng: &mut R,
+) -> Option<Path>
+where
+    G: Fn(Point, Point) -> Option<Cost>,
+    H: Fn(Point, Point) -> Cost,
+{
+    a_star_weighted_with_topology_and_rng(
         map,
         start,
         goal,
@@ -372,6 +500,7 @@ where
         edge_cost,
         heuristic,
         weight,
+        rng,
     )
     .ok()?
 }
@@ -392,9 +521,6 @@ where
 ///
 /// Returns [`PathfindingError`] when `weight` is outside its valid range.
 #[allow(clippy::too_many_arguments)] // Mirrors `a_star_weighted` with explicit topology.
-#[allow(clippy::cast_possible_truncation)]
-#[allow(clippy::cast_sign_loss)]
-#[allow(clippy::cast_precision_loss)]
 pub fn a_star_weighted_with_topology<T, G, H>(
     map: &Grid<T>,
     start: Point,
@@ -404,6 +530,44 @@ pub fn a_star_weighted_with_topology<T, G, H>(
     edge_cost: G,
     heuristic: H,
     weight: HeuristicWeight,
+) -> GameResult<Option<Path>>
+where
+    G: Fn(Point, Point) -> Option<Cost>,
+    H: Fn(Point, Point) -> Cost,
+{
+    a_star_weighted_with_topology_and_rng(
+        map,
+        start,
+        goal,
+        move_set,
+        topology,
+        edge_cost,
+        heuristic,
+        weight,
+        &mut rand::rng(),
+    )
+}
+
+/// Like [`a_star_weighted_with_topology`], using the supplied RNG for neighbor ordering.
+///
+/// Repeating the inputs and RNG state repeats the chosen equal-cost routes.
+/// The same errors and panics as [`a_star_weighted_with_topology`] apply.
+#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
+pub fn a_star_weighted_with_topology_and_rng<T, G, H, R: rand::Rng + ?Sized>(
+    map: &Grid<T>,
+    start: Point,
+    goal: Point,
+    move_set: MoveSet,
+    topology: GridTopology,
+    edge_cost: G,
+    heuristic: H,
+    weight: HeuristicWeight,
+    rng: &mut R,
 ) -> GameResult<Option<Path>>
 where
     G: Fn(Point, Point) -> Option<Cost>,
@@ -452,7 +616,7 @@ where
             break; /* path complete */
         }
 
-        for neighbor in collect_neighbors(map, &move_set, topology, point) {
+        for neighbor in collect_neighbors(map, &move_set, topology, point, rng) {
             let Some(edge_cost) = edge_cost(point, neighbor) else {
                 continue;
             };

@@ -82,12 +82,25 @@ impl<T> RefillingPool<T> {
     /// # Ok(()) }
     /// ```
     pub fn new(items: impl IntoIterator<Item = T>) -> GameResult<Self> {
+        Self::new_with_rng(items, &mut rand::rng())
+    }
+
+    /// Create a pool using the supplied RNG for its initial shuffle.
+    ///
+    /// Use the RNG-taking methods for subsequent draws and mutations as well.
+    ///
+    /// # Errors
+    /// Returns [`RefillingPoolError::PoolCannotBeEmpty`] if `items` is empty.
+    pub fn new_with_rng<R: rand::Rng + ?Sized>(
+        items: impl IntoIterator<Item = T>,
+        rng: &mut R,
+    ) -> GameResult<Self> {
         let items: Vec<T> = items.into_iter().collect();
         if items.is_empty() {
             return Err(RefillingPoolError::PoolCannotBeEmpty.into());
         }
         let mut unused: Vec<usize> = (0..items.len()).collect();
-        unused.shuffle(&mut rand::rng());
+        unused.shuffle(rng);
         Ok(Self { items, unused })
     }
 
@@ -118,9 +131,14 @@ impl<T> RefillingPool<T> {
     ///
     /// # Ok(()) }
     pub fn add(&mut self, item: T) {
+        self.add_with_rng(item, &mut rand::rng());
+    }
+
+    /// Add an immediately available item and shuffle unused items using the supplied RNG.
+    pub fn add_with_rng<R: rand::Rng + ?Sized>(&mut self, item: T, rng: &mut R) {
         self.items.push(item);
         self.unused.push(self.items.len() - 1);
-        self.unused.shuffle(&mut rand::rng());
+        self.unused.shuffle(rng);
     }
 
     /// Remove an item from the pool by index.
@@ -128,6 +146,19 @@ impl<T> RefillingPool<T> {
     /// # Errors
     /// - `InvalidPoolIndex` if the supplied index is beyond current pool size.
     pub fn remove_index(&mut self, index: usize) -> GameResult<T> {
+        self.remove_index_with_rng(index, &mut rand::rng())
+    }
+
+    /// Remove an item by index and refill using the supplied RNG.
+    ///
+    /// # Errors
+    /// Returns [`RefillingPoolError::InvalidPoolIndex`] for an out-of-range index,
+    /// or [`RefillingPoolError::PoolCannotBeEmpty`] when removing the last item.
+    pub fn remove_index_with_rng<R: rand::Rng + ?Sized>(
+        &mut self,
+        index: usize,
+        rng: &mut R,
+    ) -> GameResult<T> {
         if index >= self.items.len() {
             return Err(RefillingPoolError::InvalidPoolIndex(index, self.items.len()).into());
         }
@@ -136,7 +167,7 @@ impl<T> RefillingPool<T> {
         }
         self.unused.retain(|&ui| ui != index);
         let item = self.items.swap_remove(index);
-        self.refill();
+        self.refill(rng);
         Ok(item)
     }
 
@@ -173,9 +204,9 @@ impl<T> RefillingPool<T> {
     }
 
     /// Refill and randomize the unused item list.
-    fn refill(&mut self) {
+    fn refill<R: rand::Rng + ?Sized>(&mut self, rng: &mut R) {
         self.unused = (0..self.items.len()).collect();
-        self.unused.shuffle(&mut rand::rng());
+        self.unused.shuffle(rng);
     }
 }
 
@@ -198,8 +229,14 @@ impl<T: PartialEq> RefillingPool<T> {
     /// # Ok(()) }
     /// ```
     pub fn remove(&mut self, item: &T) -> Option<T> {
+        self.remove_with_rng(item, &mut rand::rng())
+    }
+
+    /// Remove the first matching item and refill using the supplied RNG.
+    /// Returns `None` if the item is absent or is the last item in the pool.
+    pub fn remove_with_rng<R: rand::Rng + ?Sized>(&mut self, item: &T, rng: &mut R) -> Option<T> {
         if let Some(index) = self.items.iter().position(|i| i == item) {
-            self.remove_index(index).ok()
+            self.remove_index_with_rng(index, rng).ok()
         } else {
             None
         }
@@ -240,8 +277,14 @@ impl<T: Clone> RefillingPool<T> {
         reason = "cannot panic, refills before pop()"
     )]
     pub fn draw(&mut self) -> T {
+        self.draw_with_rng(&mut rand::rng())
+    }
+
+    /// Draw an item, using the supplied RNG whenever the pool needs refilling.
+    #[allow(clippy::missing_panics_doc, reason = "refills before pop()")]
+    pub fn draw_with_rng<R: rand::Rng + ?Sized>(&mut self, rng: &mut R) -> T {
         if self.unused.is_empty() {
-            self.refill();
+            self.refill(rng);
         }
         self.items[self.unused.pop().unwrap()].clone()
     }
@@ -265,12 +308,22 @@ impl<T: Clone> RefillingPool<T> {
     /// assert_eq!(no_a_left_until_refill, None);
     /// # Ok(()) }
     ///
-    pub fn draw_where<F>(&mut self, mut pred: F) -> Option<T>
+    pub fn draw_where<F>(&mut self, pred: F) -> Option<T>
     where
         F: FnMut(&T) -> bool,
     {
+        self.draw_where_with_rng(pred, &mut rand::rng())
+    }
+
+    /// Draw an item matching `pred`, using the supplied RNG for automatic refills.
+    /// Returns `None` if no unused item matches in the current cycle.
+    pub fn draw_where_with_rng<F, R>(&mut self, mut pred: F, rng: &mut R) -> Option<T>
+    where
+        F: FnMut(&T) -> bool,
+        R: rand::Rng + ?Sized,
+    {
         if self.unused.is_empty() {
-            self.refill();
+            self.refill(rng);
         }
 
         let passing_unused_idx = self.unused.iter().position(|i| pred(&self.items[*i]))?;
@@ -307,12 +360,27 @@ impl<T: Clone> RefillingPool<T> {
     /// assert_eq!(pool.current_size(), 2);
     /// # Ok(()) }
     /// ```
-    pub fn draw_with_context<C, F>(&mut self, context: &C, mut chooser: F) -> Option<T>
+    pub fn draw_with_context<C, F>(&mut self, context: &C, chooser: F) -> Option<T>
     where
         F: FnMut(&C, &T) -> bool,
     {
+        self.draw_with_context_with_rng(context, chooser, &mut rand::rng())
+    }
+
+    /// Draw a context-matching item, using the supplied RNG for automatic refills.
+    /// Returns `None` if no unused item matches in the current cycle.
+    pub fn draw_with_context_with_rng<C, F, R>(
+        &mut self,
+        context: &C,
+        mut chooser: F,
+        rng: &mut R,
+    ) -> Option<T>
+    where
+        F: FnMut(&C, &T) -> bool,
+        R: rand::Rng + ?Sized,
+    {
         if self.unused.is_empty() {
-            self.refill();
+            self.refill(rng);
         }
 
         let passing_unused_idx = self
@@ -362,8 +430,22 @@ impl<T: Clone> RefillingPool<T> {
     where
         F: FnMut(&C, &T) -> bool,
     {
-        self.draw_with_context(context, chooser)
-            .unwrap_or_else(|| self.draw())
+        self.draw_with_context_or_any_with_rng(context, chooser, &mut rand::rng())
+    }
+
+    /// Draw a preferred item or any unused item, using the supplied RNG for refills.
+    pub fn draw_with_context_or_any_with_rng<C, F, R>(
+        &mut self,
+        context: &C,
+        chooser: F,
+        rng: &mut R,
+    ) -> T
+    where
+        F: FnMut(&C, &T) -> bool,
+        R: rand::Rng + ?Sized,
+    {
+        self.draw_with_context_with_rng(context, chooser, rng)
+            .unwrap_or_else(|| self.draw_with_rng(rng))
     }
 }
 

@@ -101,6 +101,37 @@ if let Some(result) = spinner.spin() {
 }
 ```
 
+## Repeatable randomness
+
+Randomized operations have variants that accept `&mut R` where `R: rand::Rng + ?Sized`.
+Existing methods continue to use `rand::rng()`.
+
+```rust
+use gametools::{Die, RefillingPool};
+use rand::{SeedableRng, rngs::StdRng};
+
+let mut rng = StdRng::seed_from_u64(38);
+let rolls = Die::new(6).unwrap().roll_n_with_rng(5, &mut rng);
+
+let mut pool = RefillingPool::new_with_rng(0..5, &mut rng).unwrap();
+let draws: Vec<_> = (0..20).map(|_| pool.draw_with_rng(&mut rng)).collect();
+```
+
+Use `roll_with_rng` / `roll_n_with_rng` for dice, `shuffle_with_rng` for decks and
+piles, `BonePile::new_with_rng` for dominos, and `spin_with_rng` for spinners.
+Pathfinding offers `*_with_rng` and `*_with_topology_and_rng` functions to repeat
+choices between equal-cost routes.
+
+For `RefillingPool`, also use the RNG-taking variants of `add`, `remove`,
+`remove_index`, `draw_where`, `draw_with_context`, and `draw_with_context_or_any`.
+Ordinary pool iteration uses the default RNG for refills; use `draw_with_rng`
+with iterator adapters for seeded iteration.
+
+Repeatability requires the same initial state, RNG algorithm, seed, and order of
+calls, including callbacks and mutations. Card/deck UUIDs are generated separately;
+seeded shuffles repeat card order and preserve existing identifiers. Pin crate and
+RNG dependency versions when saving replays, since upgrades may change sequences.
+
 ## The Idea
 
 This crate avoids hardcoding game rules. Instead, it provides flexible, composable abstractions to make building games easier, whether you're making a tabletop simulator, card game engine, board/map tool, or randomizer.
